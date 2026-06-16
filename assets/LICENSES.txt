@@ -1,0 +1,17 @@
+3D model assets used in the LoadGuard hero (index.html)
+Downloaded from Poly Pizza (https://poly.pizza) and the Khronos glTF Sample Assets.
+
+IMPORTANT: verify each model's exact license on its source page before commercial launch.
+CC-BY models require visible attribution; CC0 models do not. Credits below.
+
+- container.glb  — "Shipping Container" by Quaternius (CC0)        — poly.pizza/m/dQXRtm5GbO
+- ship.glb       — "Container Ship" by Alex Safayan                — poly.pizza/m/3AmDGcCu6Ll
+- port.glb       — "Shipping Port" by Quaternius (CC0)             — poly.pizza/m/mJXJPCIkbM   (downloaded; optional)
+- forklift.glb   — "Forklift" by KolosStudios                      — poly.pizza/m/DTQBuenKJY
+- truck.glb      — "CesiumMilkTruck" by Cesium (CC-BY 4.0)         — Khronos glTF-Sample-Assets
+- truck_poly.glb — "Truck" by Alex Safayan                         — poly.pizza/m/52I-lZ_Kbgg  (alt; optional)
+- warehouse.glb  — "Factory" by Robert Schlyter                    — poly.pizza/m/5nv98CqGjqR
+- crane.glb      — "Crane" by J-Toastie                            — poly.pizza/m/gCcpjaxFdv
+
+To swap any model: drop a replacement .glb with the same filename into this folder.
+The loader normalizes scale/position automatically; tweak size / rotY in index.html (MODEL loads) if a model faces the wrong way.
