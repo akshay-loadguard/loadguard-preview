@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pack Planner</title>
+<style>
+:root { --page:#f6f7f9; --surface:#fff; --ink:#18202b; --ink2:#5b6675; --line:#dfe3e9; --accent:#0b3d91; --accent-ink:#fff; --warn-bg:#fff5db; --warn-ink:#6b4a00; --tint:#e3ecfa; --crit:#c9302c; --ok:#0a7d1c; --pot:#e9dcbf; --al:#aab3bf; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0e1116; --surface:#181c23; --ink:#e9edf3; --ink2:#9aa5b4; --line:#2b323d; --accent:#6ea3f5; --accent-ink:#0e1116; --warn-bg:#3a2f10; --warn-ink:#f3d58a; --tint:#22314a; --crit:#f07773; --ok:#53c556; --pot:#4a4230; --al:#5d6672; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 "Segoe UI", system-ui, Arial, sans-serif; }
+main { max-width:1180px; margin:0 auto; padding:26px 18px 56px; display:flex; flex-direction:column; gap:16px; }
+h1 { font-size:23px; margin:0; }
+h2 { font-size:15px; margin:0 0 8px; color:var(--accent); }
+p { margin:0; }
+.sub { color:var(--ink2); }
+.small { font-size:12.5px; color:var(--ink2); margin-top:6px; }
+.warn { background:var(--warn-bg); color:var(--warn-ink); border-radius:8px; padding:10px 14px; font-size:13.5px; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px; }
+.inputs { display:grid; grid-template-columns:repeat(4,1fr); gap:14px 20px; align-items:end; }
+@media (max-width:860px) { .inputs { grid-template-columns:1fr 1fr; } .two { grid-template-columns:1fr !important; } .tiles { grid-template-columns:repeat(2,1fr) !important; } }
+label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--ink2); font-weight:600; }
+label.row { flex-direction:row; align-items:center; gap:8px; }
+input[type=number], select { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:7px 9px; width:100%; }
+input[type=checkbox] { accent-color:var(--accent); width:16px; height:16px; }
+.seg { display:flex; gap:8px; flex-wrap:wrap; }
+button { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; }
+button.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.wide { grid-column:1 / -1; }
+.verdict { border-left:5px solid var(--ok); font-size:16px; }
+.verdict.bad { border-left-color:var(--crit); }
+.verdict b { font-weight:600; }
+.tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.tile { background:var(--tint); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; }
+.tile b { font-size:18px; font-variant-numeric:tabular-nums; }
+.tile span { font-size:12px; color:var(--ink2); }
+.two { display:grid; grid-template-columns:minmax(0,6fr) minmax(0,5fr); gap:16px; align-items:start; }
+svg { display:block; width:100%; height:auto; }
+svg text { font-family:"Segoe UI", system-ui, Arial, sans-serif; fill:var(--ink); }
+.legend { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--ink2); margin-top:10px; }
+.legend i { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:5px; vertical-align:-1px; border:1px solid var(--ink2); }
+ol.why { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:9px; font-size:14px; }
+ol.why b { font-weight:600; }
+table { border-collapse:collapse; width:100%; font-size:13.5px; }
+th { text-align:left; font-size:12px; color:var(--ink2); padding:4px 10px 4px 0; }
+td { border-top:1px solid var(--line); padding:6px 10px 6px 0; vertical-align:top; font-variant-numeric:tabular-nums; }
+td.n, th.n { text-align:right; white-space:nowrap; }
+tr.grp td { font-weight:600; color:var(--accent); border-top:2px solid var(--line); padding-top:10px; }
+tr.pick td { background:var(--tint); font-weight:600; }
+tr.tot td { font-weight:600; border-top:2px solid var(--ink2); }
+.ok { color:var(--ok); font-weight:600; } .no { color:var(--crit); font-weight:600; }
+a { color:var(--accent); }
+details summary { cursor:pointer; font-weight:600; color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pack planner</h1>
+    <p class="sub">Enter the voltage, current and capacity you need. The planner works out the whole pack: cells, layout, cooling, protection board, wiring, structure, cost and build steps, and explains each choice.</p>
+  </header>
+  <p class="warn">Planning estimates only. Prices, build times and heat-removal figures are placeholders that have not been checked against supplier quotes, timed builds or a measured pack. Part numbers are candidates, not verified against datasheets.</p>
+
+  <section class="card">
+    <div class="inputs">
+      <label>Voltage<select id="v"></select></label>
+      <label>Continuous current (A)<input type="number" id="i" value="60" min="1" max="120" step="1"></label>
+      <label>Capacity (Ah)<input type="number" id="c" value="38" min="2" max="64" step="1"></label>
+      <div><label>Goal</label><div class="seg" id="goalSeg"></div></div>
+      <label class="row wide"><input type="checkbox" id="pkOn"> The load also draws a short peak current above the continuous current</label>
+      <label id="pkAL" hidden>Peak current (A)<input type="number" id="pkA" value="120" min="1" max="216" step="1"></label>
+      <label id="pkSL" hidden>Peak lasts (seconds)<input type="number" id="pkS" value="10" min="1" max="120" step="1"></label>
+      <label>Pack shape<select id="shape"><option value="auto">Automatic (closest to square)</option><option value="long">Long and narrow</option><option value="custom">Custom number of rows</option><option value="outline">Custom outline (curved or odd shape)</option></select></label>
+      <label id="rowsL" hidden>Rows of cells<input type="number" id="rows" value="4" min="1" max="16" step="1"></label>
+      <label id="outL" hidden>Cells in each row, top to bottom<input type="text" id="outline" value="6,8,9,10,10,9,8,6" style="font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px"></label>
+      <label>Cell<select id="cell"><option value="">Automatic</option></select></label>
+      <label>Packs built per year<input type="number" id="vol" value="5000" min="100" max="500000" step="100"></label>
+      <label>Room temperature (&deg;C)<input type="number" id="amb" value="23" min="0" max="45" step="1"></label>
+    </div>
+    <p class="small">Every pack is planned to run the continuous current from full to empty, recharge straight away at the cell's highest charge rate, and repeat without rest. No run time is asked for.</p>
+  </section>
+
+  <section class="card verdict" id="verdict"></section>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Layout, seen from above</h2>
+      <div class="seg" id="viewSeg" style="margin-bottom:10px"></div>
+      <svg id="draw" role="img" aria-label="Top view of the cell layout"></svg>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card">
+      <h2>Why this build</h2>
+      <ol class="why" id="why"></ol>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3D view</h2>
+    <div class="seg" style="align-items:center;margin-bottom:8px">
+      <label class="row" style="flex:1;min-width:240px">Pull layers apart <input type="range" id="ex" min="0" max="100" value="70" style="flex:1;accent-color:var(--accent)"></label>
+      <button type="button" id="v3top">Top</button><button type="button" id="v3iso">Angled</button><button type="button" id="v3side">Side</button>
+    </div>
+    <canvas id="c3" style="width:100%;height:600px;display:block;cursor:grab;touch-action:none" role="img" aria-label="Three-dimensional view of the pack layers"></canvas>
+    <div class="legend" id="leg3"></div>
+    <p class="small">Drag to turn the pack. Shapes are simplified: plates are drawn as plain rectangles, and the case, foam and fan are left out.</p>
+  </section>
+
+  <section class="card">
+    <h2>Balance cable plan</h2>
+    <div class="seg" style="align-items:center;margin-bottom:8px"><label class="row">Packs in this batch <input type="number" id="batch" value="10" min="1" max="500" step="1" style="width:90px"></label></div>
+    <p id="cabWhy"></p>
+    <table id="cabT" style="margin-top:8px"></table>
+    <h2 style="margin-top:16px">How the strips are cut from the cable</h2>
+    <svg id="cabS" role="img" aria-label="Nesting of balance strips on the flat cable"></svg>
+    <div class="legend" id="cabL"></div>
+    <p style="margin-top:12px"><button type="button" id="dlCab">Download cable program (CSV)</button> <span class="small">One line per conductor: which length of cable, which lane, where to strip the window and where to cut.</span></p>
+    <p class="small">Assumes flat cable with 1.25 mm conductor spacing is stocked in the widths listed, that it can be slit lengthwise between conductors, and that a stripped conductor can be joined to the plate tab. None of this has been tried. Offcuts are not reused in this plan.</p>
+  </section>
+
+  <section class="card">
+    <h2>Welding plan</h2>
+    <ol class="why" id="weld"></ol>
+    <h2 style="margin-top:16px">Joining method: lowest factory cost per pack</h2>
+    <p id="joinWhy" style="margin-bottom:8px"></p>
+    <table id="join"></table>
+    <p class="small">Factory cost covers the welding station only: equipment spread over 5 years plus upkeep, operator attention at $35 an hour, electricity at $0.12 per kWh, and wear parts. One shift, 2,000 hours a year, 75% of it welding. All figures are placeholders.</p>
+    <h2 style="margin-top:16px">What the welding station needs</h2>
+    <ol class="why" id="mach"></ol>
+    <p style="margin-top:12px"><button type="button" id="dl">Download weld program (CSV)</button> <span class="small">One line per weld position: face, plate, group, cell and position in mm. This is the file the machine would run.</span></p>
+  </section>
+
+  <section class="card">
+    <h2>Everything the pack needs</h2>
+    <table id="bom"></table>
+  </section>
+
+  <section class="card">
+    <h2>Build sequence</h2>
+    <table id="seq"></table>
+  </section>
+
+  <section class="card">
+    <h2>What else was considered</h2>
+    <p class="small" style="margin:0 0 8px">Every cell, parallel count and cooling option was checked. The best version of each is listed, best first for the chosen goal.</p>
+    <table id="alts"></table>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>How the planner decides</summary>
+      <ol class="why" style="margin-top:10px">
+        <li><b>Series count</b> comes from the voltage: one cell group is about 3.6 V.</li>
+        <li><b>Parallel count</b> must cover three things: the capacity, the continuous current the cell is rated for, and the peak current if one is given. More parallel cells are also tried, because spreading the current lowers the heat in each cell.</li>
+        <li><b>Heat check.</b> Each candidate is run through repeated discharge and charge cycles in a simple heat model until the temperature stops rising. It passes only if the hottest cell stays under the discharge limit and is cool enough to charge the moment the discharge ends. A peak current is added on top of the hottest moment.</li>
+        <li><b>All combinations are tried.</b> There are 3 cells, up to 12 parallel counts and 6 cooling options, so a few hundred candidates at most. The planner checks every one, which takes milliseconds, so the answer is the best in the catalogue and not a guess.</li>
+        <li><b>Economy</b> picks the passing candidate with the lowest parts cost and keeps 5 &deg;C of margin. <b>Efficient</b> picks the one that wastes the least power, uses the low-resistance board parts, keeps 10 &deg;C of margin, and stays within 1.3 times the capacity asked for.</li>
+        <li><b>Everything else follows by rule</b> from the chosen cell, series and parallel counts and current: board family, switches, fuse, wire, connector, strip, holders, rods and the build steps.</li>
+      </ol>
+      <table id="assume" style="margin-top:12px"></table>
+    </details>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); }, NS = "http://www.w3.org/2000/svg";
+  // ---------------------------------------------------------------- catalogue
+  var CELLS = [
+    { key: "58E", name: "Samsung 58E", ah: 5.33, vnom: 3.64, cont: 10.66, r: 0.015, rh: 0.0225, chg: 2.665, g: 74, otd: 60, otc: 45, price: 4.5 },
+    { key: "40T", name: "Samsung INR21700-40T", ah: 4.0, vnom: 3.6, cont: 35, r: 0.012, rh: 0.018, chg: 2.0, g: 70, otd: 75, otc: 45, price: 5.0 },
+    { key: "P50B", name: "Molicel INR-21700-P50B", ah: 4.85, vnom: 3.6, cont: 60, r: 0.0128, rh: 0.0128, chg: 5.0, g: 71, otd: 75, otc: 60, price: 6.5 }
+  ];
+  // heat removed per cell (W per degree C), set so the hottest cell matches the detailed 8S8P simulation
+  var COOL = [
+    { n: "Baseline plates", g: 0.034, pitch: 22.5, extra: 0, h: 81, pot: 0, par: 0, cost: function (n) { return 2 + 0.19 * n; }, min: function (n) { return 2 + 0.015 * n; }, what: "aluminium plates and thermal pads on both cell ends" },
+    { n: "Finned case, spaced cells", g: 0.062, pitch: 25, extra: 0, h: 81, pot: 0, par: 0, cost: function (n) { return 5 + 0.375 * n; }, min: function (n) { return 2 + 0.015 * n; }, what: "baseline plates, a finned case and rows 25 mm apart" },
+    { n: "Forced air", g: 0.115, pitch: 25, extra: 30, h: 75, pot: 0, par: 3, cost: function (n) { return 20 + 0.19 * n; }, min: function (n) { return 5 + 0.015 * n; }, what: "baseline plates, rows 25 mm apart and a fan blowing along the rows" },
+    { n: "Baseline plates, potted", g: 0.062, pitch: 22.5, extra: 0, h: 81, pot: 1, par: 0, cost: function (n) { return 2 + 0.89 * n; }, min: function (n) { return 7 + 0.015 * n; }, what: "baseline plates with heat-conducting potting between the cells" },
+    { n: "Finned case, potted", g: 0.09, pitch: 25, extra: 0, h: 81, pot: 1, par: 0, cost: function (n) { return 5 + 1.33 * n; }, min: function (n) { return 7 + 0.015 * n; }, what: "finned case with heat-conducting potting between the cells" },
+    { n: "Liquid cold plates", g: 0.267, pitch: 22.5, extra: 0, h: 91, pot: 0, par: 10, cost: function (n) { return 60 + 1.1 * n; }, min: function (n) { return 10 + 0.125 * n; }, what: "coolant plates on both cell ends; needs an outside pump and radiator" }
+  ];
+  var TIERS = [10, 20, 30, 60, 120], C_CELL = 63;
+  var SHUNT = { 10: 2.0, 20: 1.0, 30: 1.0, 60: 0.5, 120: 0.25 }, FUSE = { 10: 15, 20: 25, 30: 40, 60: 80, 120: 160 };
+  var AWG = { 10: 16, 20: 14, 30: 12, 60: 8, 120: 4 }, AWG_R = { 20: 33.3, 16: 13.2, 14: 8.3, 12: 5.2, 8: 2.06, 4: 0.815 }, AWG_USD = { 20: 0.3, 16: 0.8, 14: 1.2, 12: 1.8, 8: 4, 4: 9 };
+  var CONN = { 10: ["Anderson Powerpole, 30 A contacts", 2], 20: ["Anderson Powerpole, 30 A contacts", 2], 30: ["Anderson Powerpole, 45 A contacts", 3], 60: ["Anderson Powerpole PP75", 8], 120: ["Anderson SB120", 14] };
+  var FETS = {
+    40: { E: ["TI CSD18513Q5A", 3.4, 0.8], F: ["TI CSD18510Q5B", 0.96, 1.6] },
+    60: { E: ["TI CSD18563Q5A", 6.8, 1.0], F: ["TI CSD18540Q5B", 2.2, 2.0] },
+    100: { E: ["TI CSD19531Q5A", 6.4, 1.3], F: ["TI CSD19536KTT", 2.4, 4.0] },
+    150: { E: ["onsemi NTB011N15MC", 10.9, 3.5], F: ["onsemi NTBLS4D0N15MC", 4.4, 5.5] }
+  };
+  function family(s) {
+    if (s === 1) return { ic: "TI BQ2980", icUsd: 0.9, ov2: "", fetv: 40 };
+    if (s === 2) return { ic: "TI BQ28Z610", icUsd: 4.0, ov2: "TI BQ7718", fetv: 40 };
+    if (s <= 4) return { ic: "TI BQ76942", icUsd: 4.5, ov2: "TI BQ7718", fetv: 40 };
+    if (s <= 7) return { ic: "TI BQ76942", icUsd: 4.5, ov2: "TI BQ77216", fetv: 60 };
+    if (s <= 10) return { ic: "TI BQ76942", icUsd: 4.5, ov2: "TI BQ77216", fetv: 100 };
+    if (s <= 13) return { ic: "TI BQ76952", icUsd: 6.5, ov2: "TI BQ77216", fetv: 100 };
+    return { ic: "TI BQ76952", icUsd: 6.5, ov2: "TI BQ77216", fetv: 150 };
+  }
+  function chargeAwg(a) { return a <= 5 ? 20 : a <= 10 ? 16 : a <= 20 ? 14 : a <= 30 ? 12 : a <= 60 ? 8 : 4; }
+
+  // ---------------------------------------------------------------- heat: repeat cycles until steady
+  function cycle(c, iCell, g, amb) {
+    var T = amb, dt = 5, qd = iCell * iCell * c.rh, td = c.ah / iCell * 3600, ic = c.chg;
+    var tcc = 0.8 * c.ah / ic * 3600, tau = 0.2 * c.ah / ic * 3600 / (1 - Math.exp(-3)), tch = tcc + 3 * tau;
+    var pk = amb, endDis = amb, pkc = amb, last = -1, k, t, a;
+    for (k = 0; k < 40; k++) {
+      pk = T;
+      for (t = 0; t < td; t += dt) { T += dt * (qd - g * (T - amb)) / C_CELL; if (T > pk) pk = T; }
+      endDis = T; pkc = T;
+      for (t = 0; t < tch; t += dt) { a = t < tcc ? ic : ic * Math.exp(-(t - tcc) / tau); T += dt * (a * a * c.rh - g * (T - amb)) / C_CELL; if (T > pkc) pkc = T; }
+      if (Math.abs(pk - last) < 0.05) break;
+      last = pk;
+    }
+    return { peak: pk, chgPeak: pkc, cycleMin: (td + tch) / 60, disMin: td / 60 };
+  }
+
+  // ---------------------------------------------------------------- layout
+  function layout(n, P, cool, inp, boardT) {
+    var shape = inp.shape, R, C, d, counts = null, p = cool.pitch, q = 22.5, r, c, rr;
+    if (shape === "outline" && inp.outline.length) { counts = inp.outline; R = counts.length; C = Math.max.apply(null, counts); }
+    else if (shape === "custom") { R = Math.max(1, Math.min(inp.rows, n)); C = Math.ceil(n / R); }
+    else { var lim = shape === "long" ? Math.min(4, Math.sqrt(n)) : Math.sqrt(n); R = 1; for (d = 1; d <= lim + 1e-9; d++) if (n % d === 0 && (P % d === 0 || P % (n / d) === 0)) R = d; C = n / R; }
+    var nMod = Math.ceil(R / 4), rpm = Math.ceil(R / nMod);
+    var L = C * q + 4 + cool.extra, W = R * p + 4 + boardT + 10 * (nMod - 1), x0 = 2 + cool.extra;
+    function y(r) { return 2 + p / 2 + r * p + 10 * Math.floor(r / rpm); }
+    // cell positions in series order: a snake, so each group sits beside the one it connects to
+    var pos = [], rods = [], m, r0, r1, byRow = false;
+    if (counts) {
+      for (r = 0; r < R; r++) for (c = 0; c < counts[r]; c++) { rr = r % 2 ? counts[r] - 1 - c : c; pos.push([x0 + (C - counts[r]) * q / 2 + q / 2 + rr * q, y(r)]); }
+      // tie rods on the outer edge of the first and last row of each block
+      for (m = 0; m < nMod; m++) {
+        r0 = m * rpm; r1 = Math.min(R, r0 + rpm) - 1; if (r1 < r0) continue;
+        [[r0, -1], [r1, 1]].forEach(function (e) {
+          var k = counts[e[0]], left = x0 + (C - k) * q / 2, yy = y(e[0]) + e[1] * p / 2;
+          if (k >= 2) { rods.push([left + q, yy]); if (k > 2) rods.push([left + (k - 1) * q, yy]); } else { rods.push([left, yy]); rods.push([left + q, yy]); }
+        });
+      }
+    } else {
+      // groups run down the columns when the rows divide the group size; otherwise along the rows when the columns do
+      if (P % R !== 0 && P % C === 0) { byRow = true; for (r = 0; r < R; r++) for (c = 0; c < C; c++) { rr = r % 2 ? C - 1 - c : c; pos.push([x0 + q / 2 + rr * q, y(r)]); } }
+      else for (c = 0; c < C; c++) for (r = 0; r < R; r++) { rr = c % 2 ? R - 1 - r : r; pos.push([x0 + q / 2 + c * q, y(rr)]); }
+      var xl = {}, c2;
+      if (C >= 2) { xl[1] = 1; xl[C - 1] = 1; for (c2 = 5; c2 < C - 2; c2 += 4) xl[c2] = 1; } else { xl[0] = 1; xl[1] = 1; }
+      for (m = 0; m < nMod; m++) {
+        r0 = m * rpm; r1 = Math.min(R, r0 + rpm); var yl = {};
+        if (r1 <= r0) continue;
+        if (r1 - r0 >= 2) { yl[r0 + 1] = 1; yl[r1 - 1] = 1; } else { yl[r0] = 1; yl[r1] = 1; }
+        Object.keys(yl).forEach(function (ry) { Object.keys(xl).forEach(function (cx) { rods.push([x0 + cx * q, 2 + ry * p + 10 * m]); }); });
+      }
+    }
+    return { R: R, C: C, nMod: nMod, rpm: rpm, L: L, W: W, H: cool.h, pos: pos, rods: rods, blanks: pos.length - n, pitch: p, pitchX: q, byRow: byRow, clean: !counts && (P % R === 0 || P % C === 0), outline: !!counts, counts: counts };
+  }
+
+  // ---------------------------------------------------------------- one candidate
+  function evaluate(c, S, P, k, inp) {
+    var cool = COOL[k], n = S * P, I = inp.I, set = inp.goal === "eff" ? "F" : "E", margin = inp.goal === "eff" ? 10 : 5;
+    var iCell = I / P, th = cycle(c, iCell, cool.g, inp.amb), why = [];
+    var pulse = 0, ipc = inp.pk / P;
+    if (inp.pk > I) pulse = (ipc * ipc - iCell * iCell) * c.rh * inp.pkS / C_CELL;
+    var hot = th.peak + pulse;
+    if (hot > c.otd - margin) why.push("hottest cell reaches " + hot.toFixed(0) + " °C" + (pulse > 0.5 ? " with the peak" : "") + "; allowed " + (c.otd - margin));
+    if (th.chgPeak > c.otc - margin) why.push("too hot to charge straight after a discharge (" + th.chgPeak.toFixed(0) + " °C; allowed " + (c.otc - margin) + ")");
+    // board
+    var tier = null;
+    TIERS.forEach(function (t) { if (tier === null && t >= I && (inp.pk <= I || (inp.pk <= 1.8 * t && (inp.pkS < 5 || inp.pk <= 1.12 * t)))) tier = t; });
+    if (tier === null) { why.push("no board in the catalogue carries this current"); tier = 120; }
+    var fam = family(S), f = FETS[fam.fetv][set], rHot = f[1] * 1.5 / 1000, sep = set === "F";
+    var chgA = Math.min(c.chg * P, tier), nFet = Math.max(1, Math.ceil(tier * Math.sqrt(rHot) - 1e-9));
+    var nChg = sep ? Math.max(1, Math.ceil(chgA * Math.sqrt(rHot) - 1e-9)) : nFet, fets = nFet + nChg;
+    var shunt = SHUNT[tier] * (sep ? 0.5 : 1), boardW = I * I * (shunt / 1000 + (sep ? 1 : 2) * rHot / nFet);
+    var icN = set === "E" && S >= 3 ? Math.ceil(S / 5) : 1, icName = set === "E" && S >= 3 ? "TI BQ77915" + (icN > 1 ? " x " + icN + ", stacked" : "") : fam.ic;
+    var icUsd = set === "E" && S >= 3 ? 1.3 * icN : fam.icUsd, extGate = tier >= 60 && S >= 3 && set === "F";
+    var fault = S * 4.2 / (S * c.r / P + 0.010);
+    // cell fuse: must carry the normal cell current, and the neighbours must be able to melt it if a cell shorts
+    var linkA = 1.5 * Math.max(iCell, ipc), cellFault = P > 1 ? 0.7 * 4.2 * (P - 1) / (c.r * P) : 0, links = P >= 3 && cellFault >= 4 * linkA;
+    var boardT = tier >= 120 ? 18 : tier >= 60 ? 14 : 10;
+    var boardUsd = 12 + icUsd + (fam.ov2 ? 1 : 0) + fets * f[2] + (tier >= 120 ? 2.4 : 1.2) + (tier >= 120 ? 8 : tier >= 60 ? 4 : 2) + 0.8 + (extGate ? 3 : 0) + (tier >= 60 ? 1.5 : 0);
+    // interconnect
+    var strip = iCell <= 10 ? ["Pure nickel strip, 0.2 x 8 mm", 0.0010, 0.12, "Nickel welds easily and its resistance does not matter at this current.", "Resistance spot weld straight through the nickel."]
+      : iCell <= 20 ? ["Nickel-copper composite strip, 0.2 x 10 mm", 0.0006, 0.20, "Plain nickel would run warm above about 10 A per cell. The copper layer carries the current; the nickel layer is what welds to the cell.", "Resistance spot weld through the nickel layer; the strip is slotted so the weld current passes through the cell cap and not along the copper."]
+      : ["Copper strip, 0.3 x 10 mm, with nickel weld tabs", 0.0004, 0.30, "Above about 20 A per cell only copper keeps the strip cool. Copper has about a quarter of the resistance of nickel.", "Copper conducts too well to resistance weld directly, so each cell gets a nickel tab that is resistance welded; the alternative is laser welding the copper."];
+    // joining methods: [name, minutes for this pack, fits, why or why not, station cost, strengths, limits]
+    var ends = 2 * n, wires = Math.ceil(Math.max(iCell, ipc) / 15 - 1e-9);
+    // cap: station cost; axes: moving axes while welding; kw: average draw while running; attn: share of an operator; wear: wear parts per pack
+    var J = [
+      { n: "Resistance spot welding", min: ends * 1.2 / 60 + 1, fit: true, cap: 60000, maint: 0.08, axes: 3, kw: 1.5, attn: 0.30, wear: 2 * ends * 0.004, good: "lowest equipment cost; tolerant of small gaps; proven on nickel", bad: "one weld at a time; a head moves in three axes to every cell and electrodes touch the part, wear and need dressing; cannot weld bare copper" },
+      { n: "Laser welding with a scanning head", min: ends * 0.25 / 60 + 2, fit: true, cap: 170000, maint: 0.05, axes: 0, kw: 3.0, attn: 0.15, wear: ends * 0.0006 + 0.05, good: "nothing touches the part and nothing but two small mirrors moves; the whole face is welded without moving the pack; welds nickel, composite and bare copper; any grid runs from a file, and only the clamp plate changes", bad: "strip must be clamped flat on every cell with almost no gap; needs an enclosure, fume extraction and depth control so the beam does not pierce the cell" },
+      { n: "Ultrasonic wire bonding", min: ends * wires * 1.0 / 60 + 1, fit: wires <= 3, cap: 230000, maint: 0.08, axes: 4, kw: 1.0, attn: 0.20, wear: ends * wires * 0.004, good: "each aluminium wire is also the cell fuse; very gentle on the cell", bad: wires > 3 ? "needs " + wires + " wires per cell end at this current, which is too many" : "needs " + wires + " wire" + (wires > 1 ? "s" : "") + " per cell end at this current; a fast four-axis head; cells must be glued or potted rigid; replaces the welded plates with collector plates, so it is a different pack design" }
+    ];
+    function factory(j, vol) {
+      var st = Math.max(1, Math.ceil(vol * j.min / 90000)), equip = st * j.cap * (0.2 + j.maint) / vol, labour = j.min / 60 * 35 * j.attn, kwh = j.kw * j.min / 60;
+      return { st: st, equip: equip, labour: labour, kwh: kwh, energy: kwh * 0.12, wear: j.wear, total: equip + labour + kwh * 0.12 + j.wear };
+    }
+    J.forEach(function (j) { j.f = factory(j, inp.vol); });
+    // lowest cost per pack; within 10% the method with fewer moving axes wins
+    var jk = 0;
+    J.forEach(function (j, k) { if (!j.fit) return; var cur = J[jk]; if (j.f.total < cur.f.total * 0.9 || (j.f.total <= cur.f.total * 1.1 && j.axes < cur.axes)) jk = k; });
+    var cross = 0, vv;
+    for (vv = 500; vv <= 500000 && !cross; vv = Math.round(vv * 1.1)) if (factory(J[1], vv).total <= factory(J[0], vv).total * 1.1) cross = vv;
+    var join = J[jk];
+    var ntc = S <= 2 ? 1 : Math.min(4, Math.max(1, Math.ceil(n / 24))), senseN = S === 1 ? 0 : S + 1;
+    var lay = layout(n, P, cool, inp, boardT);
+    if (lay.blanks < 0) why.push("the outline holds " + lay.pos.length + " cells; this pack needs " + n);
+    // losses at the continuous current
+    var wCells = I * I * S * c.rh / P, wStrip = I * I * S * strip[1] / P, wLead = I * I * 0.6 * AWG_R[AWG[tier]] / 1000;
+    var loss = wCells + wStrip + boardW + wLead + cool.par, eff = 1 - loss / (S * c.vnom * I);
+    // cost lines: [group, item, qty, usd, why]
+    var B = [], cAwg = chargeAwg(chgA);
+    B.push(["Cells", c.name, n, n * c.price, S + " groups in series for the voltage, " + P + " cells in each group for capacity and current"]);
+    B.push(["Connections", strip[0], n + " cell positions", n * strip[2], iCell.toFixed(1) + " A flows through each cell; the strip is sized for that"]);
+    if (tier >= 60) B.push(["Connections", "Copper busbar between groups", S + 1, (S + 1) * 0.8, "carries the full " + tier + " A from one group to the next"]);
+    if (links) B.push(["Connections", "Fuse neck on every cell, cut into the strip", n, n * 0.05, "if one cell shorts inside, this melts and cuts it off from its " + (P - 1) + " neighbours"]);
+    B.push(["Protection board", "Board with " + icName + (fam.ov2 ? " and backup " + fam.ov2 : ""), 1, 12 + icUsd + (fam.ov2 ? 1 : 0) + (extGate ? 3 : 0) + (tier >= 60 ? 1.5 : 0) + 0.8, "watches every group's voltage, the current and the temperature, and disconnects the pack on any fault"]);
+    B.push(["Protection board", f[0] + " switches, " + fam.fetv + " V", fets, fets * f[2], "enough in parallel that none runs above 1 W at " + tier + " A" + (sep ? "; charging has its own smaller switch bank" : "")]);
+    B.push(["Protection board", "Current shunt, " + shunt + " mΩ", tier >= 120 ? 2 : 1, tier >= 120 ? 2.4 : 1.2, "measures the current for the overcurrent trips"]);
+    B.push(["Protection board", "Board fuse, " + FUSE[tier] + " A", tier >= 120 ? 2 : 1, tier >= 120 ? 8 : tier >= 60 ? 4 : 2, "last line of defence if the switches fail closed"]);
+    B.push(["Wiring", "Main leads, " + AWG[tier] + " AWG, 2 x 0.3 m", 1, 0.6 * AWG_USD[AWG[tier]], "sized for " + tier + " A continuous"]);
+    B.push(["Wiring", CONN[tier][0], sep ? 2 : 1, CONN[tier][1] + (sep ? 2 : 0), sep ? "separate discharge and charge ports" : "one port for charge and discharge"]);
+    if (sep || cAwg !== AWG[tier]) B.push(["Wiring", "Charge leads, " + cAwg + " AWG", 1, 0.6 * AWG_USD[cAwg], "charge current is at most " + chgA.toFixed(0) + " A"]);
+    B.push(["Wiring", "Sense harness and " + ntc + " temperature sensor" + (ntc > 1 ? "s" : ""), 1, 2 + 0.3 * senseN + 0.6 * ntc, senseN ? senseN + " voltage sense wires; sensors on the centre cells, which run hottest" : "sensor on the cell"]);
+    B.push(["Structure", "Cell holders, top and bottom, cells " + lay.pitchX + " mm apart along a row" + (lay.pitch > lay.pitchX ? ", rows " + lay.pitch + " mm apart" : "") + (lay.outline ? ", cut to the outline" : ""), 2 * lay.nMod, 0.2 * lay.pos.length * (lay.outline ? 1.5 : 1), "fix every cell in position and keep the cans from touching; a moulded lip covers the rim of each can so only the centre terminal is exposed, which replaces a separate insulating ring on every cell"]);
+    if (lay.blanks > 0) B.push(["Structure", "Blank spacers for empty positions", lay.blanks, 0.15 * lay.blanks, "the chosen shape has " + lay.blanks + " more position" + (lay.blanks > 1 ? "s" : "") + " than cells; blanks keep the block rigid"]);
+    B.push(["Structure", "Insulation film under the collector plates, both faces, 0.05 mm", 2, 1.0 * lay.nMod, "has an opening at each weld pad, so it is a second barrier between plate and can rim without sitting in the heat path. No film goes over the plates: the thermal pad there is itself an electrical insulator, so one layer does both jobs"]);
+    B.push(["Structure", "Tie rods, M4, clamping the end plates", lay.rods.length, 0.6 * lay.rods.length, "hold the plates against the cells so the heat path stays in contact under vibration"]);
+    if (lay.nMod > 1) B.push(["Structure", "Channel spacers, 10 mm", 2 * (lay.nMod - 1), 1.0 * (lay.nMod - 1), "no block is deeper than 4 rows, so every cell is near a cooled face"]);
+    B.push(["Structure", "Case, foam pad, vent and cable gland", 1, 11.5 + 0.15 * n, "outer protection; the vent releases gas if a cell fails"]);
+    B.push(["Cooling", cool.n, 1, cool.cost(n), cool.what]);
+    var cost = B.reduce(function (s, b) { return s + b[3]; }, 0);
+    // build steps: [station, what, minutes]
+    var Q = [
+      ["Cell test", "Measure voltage and resistance of all " + n + " cells; reject outliers and match the groups", 0.05 * n],
+      ["Cell loading", "Pick and place cells into the bottom holder in the series pattern and fit the top holder", 0.04 * n + 1],
+      ["Welding", join.n + " on both ends of every cell, with one turn-over" + (tier >= 60 ? "; fit busbars" : ""), join.min],
+      ["Weld check", "Camera and resistance check of every weld", 0.01 * n + 0.5],
+      ["Harness and board", "Fit sense wires and temperature sensors, mount and connect the protection board", 3 + 0.1 * senseN],
+      ["Heat path and cooling", cool.n + ": " + cool.what, cool.min(n)],
+      ["Case and leads", "Clamp tie rods, fit case, leads and connector", 3 + 0.05 * lay.rods.length],
+      ["End-of-line test", "Insulation test, every protection trip, resistance and a short load test at " + I + " A", 8],
+      ["Label and record", "Print the label and store the test record against the serial number", 1]
+    ];
+    var mins = Q.reduce(function (s, q) { return s + q[2]; }, 0);
+    var potG = cool.pot ? (lay.pitch * lay.pitchX - 346) * 70 / 1000 * 1.7 * n : 0;
+    var mass = (n * c.g * 1.25 + lay.L * lay.W * 0.002 * 2.7 * 2 + potG + (k === 5 ? 400 : 0) + (k === 2 ? 100 : 0)) / 1000;
+    return { c: c, S: S, P: P, k: k, cool: cool, n: n, set: set, tier: tier, iCell: iCell, th: th, hot: hot, pulse: pulse, margin: margin, ok: why.length === 0, why: why,
+      fam: fam, fets: fets, fet: f, boardW: boardW, lay: lay, loss: loss, eff: eff, wCells: wCells, cost: cost, mins: mins, B: B, Q: Q, mass: mass, ntc: ntc, fault: fault, links: links, linkA: linkA, cellFault: cellFault, strip: strip, J: J, jk: jk, cross: cross, chgA: chgA,
+      ah: c.ah * P, vnom: S * c.vnom, sag: S * (c.vnom - Math.max(ipc, iCell) * c.r) };
+  }
+
+  // ---------------------------------------------------------------- search every candidate
+  function plan(inp) {
+    var all = [], limits = [];
+    CELLS.forEach(function (c) {
+      if (inp.cell && c.key !== inp.cell) return;
+      var S = Math.max(1, Math.round(inp.V / c.vnom));
+      if (S > 16) { limits.push("more than 16 groups in series"); S = 16; }
+      var pMin = Math.max(Math.ceil(inp.Ah / c.ah - 1e-9), Math.ceil(inp.I / c.cont - 1e-9), Math.ceil(inp.pk / c.cont - 1e-9));
+      if (pMin > 12) { limits.push(c.name + " would need " + pMin + " cells in parallel"); return; }
+      var pMax = 12;
+      if (inp.goal === "eff") pMax = Math.max(pMin, Math.min(12, Math.floor(1.3 * inp.Ah / c.ah)));
+      for (var P = pMin; P <= pMax; P++) for (var k = 0; k < COOL.length; k++) all.push(evaluate(c, S, P, k, inp));
+    });
+    var key = inp.goal === "eff" ? function (a, b) { return a.loss - b.loss || a.cost - b.cost; } : function (a, b) { return a.cost - b.cost || a.loss - b.loss; };
+    all.sort(function (a, b) { return (b.ok - a.ok) || key(a, b); });
+    return { all: all, best: all.length && all[0].ok ? all[0] : null, limits: limits, key: key };
+  }
+
+  // ---------------------------------------------------------------- page
+  var goal = "eco", view = 0, current = null;
+  function platesFor(S, top) {
+    var pl = [], gi;
+    if (top) { pl.push([0, 0, "+"]); for (gi = 1; gi < S; gi += 2) pl.push(gi + 1 < S ? [gi, gi + 1, ""] : [gi, gi, "\u2212"]); }
+    else for (gi = 0; gi < S; gi += 2) pl.push(gi + 1 < S ? [gi, gi + 1, ""] : [gi, gi, "\u2212"]);
+    return pl;
+  }
+  function el(parent, name, attrs, text) { var e = document.createElementNS(NS, name); for (var a in attrs) e.setAttribute(a, attrs[a]); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; }
+  function usd(v) { return "$" + (v >= 100 ? Math.round(v) : v.toFixed(v < 10 ? 2 : 1)); }
+  function read() {
+    var I = Math.max(1, +$("i").value || 1), on = $("pkOn").checked;
+    return { V: +$("v").value || 3.6, I: I, Ah: Math.max(0.5, +$("c").value || 1), goal: goal, pk: on ? Math.max(I, +$("pkA").value || I) : I, pkS: on ? Math.max(1, +$("pkS").value || 1) : 0,
+      shape: $("shape").value, rows: Math.round(+$("rows").value || 1), outline: $("outline").value.split(/[^0-9]+/).filter(Boolean).map(Number).filter(function (k) { return k > 0 && k <= 40; }).slice(0, 24), cell: $("cell").value, amb: +$("amb").value || 23, vol: Math.max(100, +$("vol").value || 5000) };
+  }
+
+  function draw(b) {
+    var svg = $("draw"), lay = b.lay, pad = 16, p = lay.pitch, n = b.n, P = b.P;
+    svg.innerHTML = ""; svg.setAttribute("viewBox", (-pad) + " " + (-pad) + " " + (lay.L + 2 * pad) + " " + (lay.W + 2 * pad + 6));
+    var fs = Math.max(6, lay.L / 60);
+    el(svg, "rect", { x: 0, y: 0, width: lay.L, height: lay.W, rx: 3, fill: b.cool.pot ? "var(--pot)" : "var(--surface)", stroke: "var(--ink2)", "stroke-width": 1.2 });
+    var bt = lay.W - (lay.R * p + 4 + 10 * (lay.nMod - 1));
+    el(svg, "rect", { x: 2 + b.cool.extra, y: lay.W - bt, width: lay.L - 4 - b.cool.extra, height: bt - 2, fill: "var(--ok)", opacity: 0.35 });
+    el(svg, "text", { x: 2 + b.cool.extra + (lay.L - 4 - b.cool.extra) / 2, y: lay.W - bt / 2 + fs * 0.2, "text-anchor": "middle", style: "font-size:" + Math.min(fs, bt * 0.6) + "px" }, "Protection board, fuse and leads");
+    if (b.cool.extra) {
+      el(svg, "rect", { x: 2, y: 2, width: b.cool.extra - 2, height: lay.W - 4, fill: "var(--tint)" });
+      el(svg, "text", { x: 2 + b.cool.extra / 2, y: lay.W / 2, "text-anchor": "middle", transform: "rotate(-90 " + (2 + b.cool.extra / 2) + " " + lay.W / 2 + ")", style: "font-size:" + fs + "px" }, "Fan and air inlet");
+    }
+    for (var m = 1; m < lay.nMod; m++) {
+      var yc = 2 + m * lay.rpm * p + 10 * (m - 1);
+      el(svg, "rect", { x: 2 + b.cool.extra, y: yc, width: lay.L - 4 - b.cool.extra, height: 10, fill: "var(--page)" });
+      el(svg, "text", { x: lay.L / 2, y: yc + 7.5, "text-anchor": "middle", style: "font-size:7px;fill:var(--ink2)" }, "10 mm channel");
+    }
+    var mx = 0, my = 0; lay.pos.slice(0, n).forEach(function (q) { mx += q[0] / n; my += q[1] / n; });
+    var order = lay.pos.map(function (q, i) { return { x: q[0], y: q[1], i: i, d: Math.abs(q[0] - mx) + Math.abs(q[1] - my) }; });
+    var sens = order.filter(function (o) { return o.i < n; }).sort(function (a, b2) { return a.d - b2.d; }).slice(0, b.ntc).map(function (o) { return o.i; });
+    order.forEach(function (o) {
+      var x = o.x, y = o.y, g;
+      if (o.i >= n) {
+        g = el(svg, "circle", { cx: x, cy: y, r: 10.5, fill: "none", stroke: "var(--ink2)", "stroke-width": 0.8, "stroke-dasharray": "3 2" });
+        el(g, "title", {}, "Blank spacer: no cell in this position");
+        return;
+      }
+      var grp = Math.floor(o.i / P);
+      g = el(svg, "circle", { cx: x, cy: y, r: 10.5, fill: grp % 2 ? "var(--surface)" : "var(--tint)", stroke: "var(--ink2)", "stroke-width": 0.8 });
+      el(g, "title", {}, "Series group " + (grp + 1) + " of " + b.S + ", cell " + (o.i % P + 1) + " of " + P + (sens.indexOf(o.i) >= 0 ? " (temperature sensor here)" : ""));
+      if (view === 0 || view === 3 || view === 4) el(svg, "text", { x: x, y: y + 2.6, "text-anchor": "middle", style: "font-size:7.5px;pointer-events:none" }, grp + 1);
+      if (sens.indexOf(o.i) >= 0) el(svg, "rect", { x: x - 2.5, y: y - 9, width: 5, height: 3.2, fill: "var(--crit)", style: "pointer-events:none" });
+      if ((view === 0 || view === 3 || view === 4) && (o.i === 0 || o.i === n - 1)) el(svg, "text", { x: x + 6, y: y - 4.5, "text-anchor": "middle", style: "font-size:8px;font-weight:700;pointer-events:none" }, o.i === 0 ? "+" : "\u2212");
+    });
+    var reach0 = Math.max(lay.pitch, lay.pitchX) + 10.5, near = function (u, w) { return Math.abs(u[0] - w[0]) + Math.abs(u[1] - w[1]) <= reach0; };
+    if (view === 3) {
+      // parallel only: each group is one joined set of cells
+      for (var gp = 0; gp < b.S; gp++) {
+        var gpts = lay.pos.slice(gp * P, (gp + 1) * P), gg = el(svg, "g", { opacity: 0.5 }), colp = gp % 2 ? "#c8641b" : "var(--accent)", a3, b3;
+        el(gg, "title", {}, "Group " + (gp + 1) + ": " + P + " cells joined side by side, acting as one large cell of " + b.ah.toFixed(1) + " Ah");
+        for (a3 = 0; a3 < gpts.length; a3++) { el(gg, "circle", { cx: gpts[a3][0], cy: gpts[a3][1], r: 9, fill: colp });
+          for (b3 = a3 + 1; b3 < gpts.length; b3++) if (near(gpts[a3], gpts[b3])) el(gg, "line", { x1: gpts[a3][0], y1: gpts[a3][1], x2: gpts[b3][0], y2: gpts[b3][1], stroke: colp, "stroke-width": 18, "stroke-linecap": "round" }); }
+      }
+    }
+    if (view === 4) {
+      // series only: the links from each group to the next, coloured by the face they are on
+      for (var gs = 0; gs + 1 < b.S; gs++) {
+        var A4 = lay.pos.slice(gs * P, (gs + 1) * P), B4 = lay.pos.slice((gs + 1) * P, (gs + 2) * P), bottom = gs % 2 === 0, cols = bottom ? "#c8641b" : "var(--accent)", g4 = el(svg, "g", { opacity: 0.7 });
+        el(g4, "title", {}, "Group " + (gs + 1) + " to group " + (gs + 2) + ", on the " + (bottom ? "bottom" : "top") + " face; carries the full " + b.tier + " A shared across these links");
+        A4.forEach(function (u) { B4.forEach(function (w) { if (near(u, w)) el(g4, "line", { x1: u[0], y1: u[1], x2: w[0], y2: w[1], stroke: cols, "stroke-width": 7, "stroke-linecap": "round" }); }); });
+      }
+    }
+    if (view === 5 || view === 6) {
+      // flat cut pattern of the collector plates for one face
+      var topC = view === 5, neck = Math.max(0.8, Math.min(3, b.linkA / 15)), th = 2 * Math.asin(neck / 13), spot = b.jk === 0;
+      platesFor(b.S, topC).forEach(function (pl) {
+        var pts = lay.pos.slice(pl[0] * P, (pl[1] + 1) * P), gm = el(svg, "g", {}), i5, j5, sx = 0, sy = 0, low = pts[0];
+        el(gm, "title", {}, (pl[2] ? "Terminal plate (" + pl[2] + "), group " + (pl[0] + 1) : "Plate joining groups " + (pl[0] + 1) + " and " + (pl[1] + 1)) + ": one piece cut from " + b.strip[0].split(",")[0].replace(" strip", "").toLowerCase() + " sheet");
+        for (i5 = 0; i5 < pts.length; i5++) {
+          sx += pts[i5][0] / pts.length; sy += pts[i5][1] / pts.length; if (pts[i5][1] > low[1]) low = pts[i5];
+          el(gm, "circle", { cx: pts[i5][0], cy: pts[i5][1], r: 10, fill: "var(--al)" });
+          for (j5 = i5 + 1; j5 < pts.length; j5++) if (near(pts[i5], pts[j5])) el(gm, "line", { x1: pts[i5][0], y1: pts[i5][1], x2: pts[j5][0], y2: pts[j5][1], stroke: "var(--al)", "stroke-width": 20, "stroke-linecap": "round" });
+        }
+        pts.forEach(function (u) {
+          if (b.links) el(svg, "path", { d: "M" + (u[0] + 6.5 * Math.cos(th / 2)) + " " + (u[1] + 6.5 * Math.sin(th / 2)) + " A6.5 6.5 0 1 1 " + (u[0] + 6.5 * Math.cos(th / 2)) + " " + (u[1] - 6.5 * Math.sin(th / 2)), fill: "none", stroke: "var(--ink)", "stroke-width": 1.2 });
+          if (spot) el(svg, "line", { x1: u[0], y1: u[1] - 3, x2: u[0], y2: u[1] + 3, stroke: "var(--ink)", "stroke-width": 0.9 });
+          el(svg, "circle", { cx: u[0] - 2.4, cy: u[1], r: 0.8, fill: "var(--crit)" }); el(svg, "circle", { cx: u[0] + 2.4, cy: u[1], r: 0.8, fill: "var(--crit)" });
+        });
+        el(svg, "circle", { cx: low[0], cy: low[1] + 8, r: 1.3, fill: "none", stroke: "var(--ok)", "stroke-width": 0.9 });
+        el(svg, "text", { x: sx, y: sy + 2.5, "text-anchor": "middle", style: "font-size:7px;font-weight:700;pointer-events:none;paint-order:stroke;stroke:var(--al);stroke-width:2.5px" }, pl[2] ? pl[2] + " " + (pl[0] + 1) : (pl[0] + 1) + "\u2013" + (pl[1] + 1));
+      });
+    }
+    if (view === 1 || view === 2) {
+      // plates on this face: neighbouring groups are loaded opposite ways up
+      var top = view === 1, plates = platesFor(b.S, top);
+      // each plate is one continuous sheet: draw it as the area covering its cells
+      var reach = Math.max(lay.pitch, lay.pitchX) + 10.5;
+      plates.forEach(function (pl, k) {
+        var col = pl[2] ? "var(--ok)" : k % 2 ? "#c8641b" : "var(--accent)", tip = pl[2] ? "Terminal plate (" + pl[2] + "), group " + (pl[0] + 1) + ": one sheet" : "One sheet joining groups " + (pl[0] + 1) + " and " + (pl[1] + 1);
+        var pts = lay.pos.slice(pl[0] * P, (pl[1] + 1) * P), g2 = el(svg, "g", { opacity: 0.5 }), i2, j2;
+        el(g2, "title", {}, tip);
+        for (i2 = 0; i2 < pts.length; i2++) {
+          el(g2, "circle", { cx: pts[i2][0], cy: pts[i2][1], r: 9, fill: col });
+          for (j2 = i2 + 1; j2 < pts.length; j2++) if (Math.abs(pts[i2][0] - pts[j2][0]) + Math.abs(pts[i2][1] - pts[j2][1]) <= reach) el(g2, "line", { x1: pts[i2][0], y1: pts[i2][1], x2: pts[j2][0], y2: pts[j2][1], stroke: col, "stroke-width": 18, "stroke-linecap": "round" });
+        }
+      });
+      lay.pos.slice(0, n).forEach(function (q, i) {
+        var up = (Math.floor(i / P) % 2 === 0) === top;
+        el(svg, "circle", { cx: q[0] - 2.2, cy: q[1] + 5.5, r: 0.9, fill: "var(--ink)" }); el(svg, "circle", { cx: q[0] + 2.2, cy: q[1] + 5.5, r: 0.9, fill: "var(--ink)" });
+        el(svg, "text", { x: q[0], y: q[1] + 2.6, "text-anchor": "middle", style: "font-size:8.5px;font-weight:700;pointer-events:none" }, up ? "+" : "\u2212");
+      });
+    }
+    lay.rods.forEach(function (q) { el(svg, "circle", { cx: q[0], cy: q[1], r: 2.2, fill: "var(--ink)" }); });
+    el(svg, "text", { x: lay.L / 2, y: lay.W + pad - 2, "text-anchor": "middle", style: "font-size:" + fs + "px;fill:var(--ink2)" }, Math.round(lay.L) + " mm long × " + Math.round(lay.W) + " mm wide × " + lay.H + " mm tall");
+    $("legend").innerHTML = (view === 5 || view === 6 ? '<span><i style="background:var(--al);border:0;border-radius:2px"></i>Metal left after cutting; each piece is one plate, labelled with the groups it joins</span>' +
+        (b.links ? '<span>Ring cut around each cell: leaves the weld pad attached by a neck about ' + (Math.max(0.8, Math.min(3, b.linkA / 15))).toFixed(1) + ' mm wide, which is the cell fuse (width to be set by fuse tests)</span>' : '<span>No ring cuts: this pack has no cell fuses</span>') +
+        (b.jk === 0 ? '<span>Short slit through each pad: makes the spot-weld current pass through the cell</span>' : '<span>No slits: laser welding does not need them</span>') +
+        '<span><i style="background:var(--crit);width:7px;height:7px;border:0"></i>Weld spots</span><span><i style="border-color:var(--ok);width:8px;height:8px"></i>Sense wire point</span><span><i style="background:var(--ink);width:8px;height:8px"></i>Clearance hole for a tie rod</span><span>Gap between neighbouring plates: ' + (b.lay.byRow ? b.lay.pitch - 20 : 2.5).toFixed(1) + ' mm</span>'
+      : view === 3 ? '<span><i style="background:var(--accent);opacity:.5;border:0"></i><i style="background:#c8641b;opacity:.5;border:0"></i>Parallel: each coloured area is one group of ' + P + ' cells joined side by side, so they act as one large cell. The number is the group.</span>'
+      : view === 4 ? '<span><i style="background:#c8641b;opacity:.7;border:0"></i>Series link on the bottom face</span><span><i style="background:var(--accent);opacity:.7;border:0"></i>Series link on the top face</span><span>Series: each group feeds the next, 1 to ' + b.S + ', which adds their voltages. Current zigzags between the two faces.</span>'
+      : view ? '<span><i style="background:var(--accent);opacity:.55;border:0"></i><i style="background:#c8641b;opacity:.55;border:0"></i>Welded plates; each coloured area is one continuous sheet joining two groups</span><span><i style="background:var(--ok);opacity:.55;border:0"></i>Terminal plate</span><span>+ and \u2212 show which end of the cell faces you; dots are weld spots</span>' : '<span><i style="background:var(--tint)"></i><i style="background:var(--surface)"></i>Cells; the number is the series group</span>') +
+      '<span><i style="background:var(--ink);width:8px;height:8px"></i>Tie rod</span><span><i style="background:var(--crit);border-radius:0;border:0;height:7px"></i>Temperature sensor</span>' +
+      (lay.blanks ? '<span><i style="border-style:dashed"></i>Blank spacer</span>' : "") + (b.cool.pot ? '<span><i style="background:var(--pot);border-radius:2px"></i>Potting</span>' : "");
+  }
+
+  // ---------------------------------------------------------------- 3D view (simple painter's renderer, no library)
+  var yaw = -0.55, tilt = 0.62, G3 = 26;
+  function draw3d(b) {
+    var cv = $("c3"); if (!cv.getContext) return;
+    var dpr = window.devicePixelRatio || 1, Wp = cv.clientWidth || 1000, Hp = cv.clientHeight || 600, ctx = cv.getContext("2d");
+    cv.width = Wp * dpr; cv.height = Hp * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, Wp, Hp);
+    if (!b) return;
+    var css = getComputedStyle(document.documentElement), V = function (n) { return css.getPropertyValue(n).trim(); };
+    var INK = V("--ink"), INK2 = V("--ink2"), SURF = V("--surface"), AL = V("--al"), OK = V("--ok"), TINT = V("--tint"), ACC = V("--accent");
+    var lay = b.lay, n = b.n, P = b.P, e = +$("ex").value / 100, st = Math.sin(tilt), ct = Math.cos(tilt), sy = Math.sin(yaw), cyw = Math.cos(yaw);
+    var cells = lay.pos.slice(0, n), minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    cells.forEach(function (q) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); });
+    var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2 + 6, R = Math.hypot(maxX - minX + 60, maxY - minY + 60) / 2;
+    var sc = Math.min(Wp * 0.36 / R, Hp * 0.46 / (R * st + (40 + 5 * G3 * e) * ct)), ox = Wp * 0.56, oy = Hp * 0.5 + 35 * ct * sc;
+    function Pj(x, y, z) { var xr = (x - cx) * cyw - (y - cy) * sy, yr = (x - cx) * sy + (y - cy) * cyw; return [ox + sc * xr, oy + sc * (yr * st - (z - 35) * ct), yr * ct + z * st]; }
+    var items = [];
+    function add(layer, depth, fn) { items.push({ l: layer, d: depth, f: fn }); }
+    function poly(pts, fill, alpha, stroke) { ctx.globalAlpha = alpha; ctx.beginPath(); pts.forEach(function (q, k) { if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.globalAlpha = Math.min(1, alpha + 0.3); ctx.strokeStyle = stroke; ctx.lineWidth = 0.8; ctx.stroke(); } ctx.globalAlpha = 1; }
+    function shade(pts, a) { ctx.globalAlpha = a; ctx.beginPath(); pts.forEach(function (q, k) { if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = "#000"; ctx.fill(); ctx.globalAlpha = 1; }
+    function box(layer, x0, y0, z0, x1, y1, z1, col, alpha) {
+      add(layer, Pj((x0 + x1) / 2, (y0 + y1) / 2, z0)[2], function () {
+        var f = [];
+        if (sy > 0) f.push([[x1, y0], [x1, y1]]); else f.push([[x0, y0], [x0, y1]]);
+        if (cyw > 0) f.push([[x0, y1], [x1, y1]]); else f.push([[x0, y0], [x1, y0]]);
+        f.forEach(function (s2, k) { var q = [Pj(s2[0][0], s2[0][1], z0), Pj(s2[1][0], s2[1][1], z0), Pj(s2[1][0], s2[1][1], z1), Pj(s2[0][0], s2[0][1], z1)]; poly(q, col, alpha); shade(q, alpha * (k ? 0.14 : 0.26)); });
+        poly([Pj(x0, y0, z1), Pj(x1, y0, z1), Pj(x1, y1, z1), Pj(x0, y1, z1)], col, alpha, INK2);
+      });
+    }
+    function cyl(layer, x, y, z0, z1, r, side, top) {
+      var c0 = Pj(x, y, z0), c1 = Pj(x, y, z1), rx = sc * r, ry = sc * r * st;
+      add(layer, c0[2], function () {
+        ctx.beginPath(); ctx.moveTo(c1[0] - rx, c1[1]); ctx.lineTo(c0[0] - rx, c0[1]); ctx.ellipse(c0[0], c0[1], rx, ry, 0, Math.PI, 0, true); ctx.lineTo(c1[0] + rx, c1[1]); ctx.closePath();
+        var gr = ctx.createLinearGradient(c0[0] - rx, 0, c0[0] + rx, 0); gr.addColorStop(0, side[0]); gr.addColorStop(0.45, side[1]); gr.addColorStop(1, side[0]); ctx.fillStyle = gr; ctx.fill();
+        ctx.beginPath(); ctx.ellipse(c1[0], c1[1], rx, ry, 0, 0, 7); ctx.fillStyle = top; ctx.fill(); ctx.strokeStyle = INK2; ctx.lineWidth = 0.6; ctx.stroke();
+      });
+    }
+    function flat(layer, x0, y0, x1, y1, z, col, alpha, label) {
+      add(layer, Pj((x0 + x1) / 2, (y0 + y1) / 2, z)[2], function () {
+        poly([Pj(x0, y0, z), Pj(x1, y0, z), Pj(x1, y1, z), Pj(x0, y1, z)], col, alpha, INK);
+        if (label) { var c = Pj((x0 + x1) / 2, (y0 + y1) / 2, z); ctx.fillStyle = INK; ctx.font = "600 12px Segoe UI, Arial"; ctx.textAlign = "center"; ctx.fillText(label, c[0], c[1] + 4); }
+      });
+    }
+    var zo = function (k) { return (k - 5) * G3 * e; };
+    var x0 = minX - 12, x1 = maxX + 12, y0 = minY - 12, y1 = maxY + 12, liquid = b.k === 5;
+    var metal = b.strip[0].indexOf("Copper") === 0 ? "#cf8a4f" : b.strip[0].indexOf("Nickel-copper") === 0 ? "#c9b08e" : "#c3c8cf", FLEX = "#e2a530";
+    // end plates, insulation, holders
+    box(0, x0, y0, -5 + zo(0), x1, y1, -3 + zo(0), liquid ? "#338ced" : AL, 1);
+    box(10, x0, y0, 73 + zo(10), x1, y1, 75 + zo(10), liquid ? "#338ced" : AL, 0.4);
+    flat(1, x0, y0, x1, y1, -2.2 + zo(1), "#e6cf7a", 0.75); flat(9, x0, y0, x1, y1, 72.2 + zo(9), "#e6cf7a", 0.35);
+    box(4, x0, y0, 0 + zo(4), x1, y1, 7 + zo(4), INK2, 0.35); box(6, x0, y0, 63 + zo(6), x1, y1, 70 + zo(6), INK2, 0.28);
+    // cells and tie rods
+    cells.forEach(function (q, i) { var up = Math.floor(i / P) % 2 === 0; cyl(5, q[0], q[1], 0, 70, 10.5, up ? ["#2f6fb8", "#7fb0e6"] : ["#3f7f4f", "#8fc79c"], up ? "#d9dde3" : "#9aa1ab"); });
+    lay.rods.forEach(function (q) { cyl(5, q[0], q[1], -4, 74, 2, ["#333", "#888"], "#555"); });
+    // collector plates and balance strip, both faces
+    var yEdge = maxY + 10, xEdge = maxX + 10, bY0 = maxY + 14, bY1 = bY0 + 8, term = {};
+    [[true, 7, 70.6, 8, 71.4], [false, 3, -0.6, 2, -1.4]].forEach(function (F) {
+      var top = F[0], zp = F[2] + zo(F[1]), zf = F[4] + zo(F[3]);
+      platesFor(b.S, top).forEach(function (pl) {
+        var pts = lay.pos.slice(pl[0] * P, (pl[1] + 1) * P), a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9;
+        pts.forEach(function (q) { a0 = Math.min(a0, q[0]); a1 = Math.max(a1, q[0]); c0 = Math.min(c0, q[1]); c1 = Math.max(c1, q[1]); });
+        if (lay.clean) flat(F[1], a0 - 10, c0 - 10, a1 + 10, c1 + 10, zp, pl[2] ? "#9fd0a6" : metal, 0.95, pl[2] || "");
+        else pts.forEach(function (q) { flat(F[1], q[0] - 9, q[1] - 9, q[0] + 9, q[1] + 9, zp, pl[2] ? "#9fd0a6" : metal, 0.95); });
+        // balance tab on the edge nearest the strip
+        var tx = lay.byRow ? xEdge - 6 : (a0 + a1) / 2, ty = lay.byRow ? (c0 + c1) / 2 : Math.min(c1 + 10, yEdge) - 6;
+        if (lay.clean) flat(F[3], tx - 3, ty - 3, tx + 3, ty + 3, zf + (top ? 0.3 : -0.3), OK, 1);
+        if (pl[2]) term[pl[2]] = [(a0 + a1) / 2, c1 + 10, zp];
+      });
+      if (lay.clean) {
+        if (lay.byRow) flat(F[3], xEdge - 9, minY - 6, xEdge - 3, yEdge, zf, FLEX, 0.9); else flat(F[3], minX - 6, yEdge - 9, maxX + 6, yEdge - 3, zf, FLEX, 0.9);
+        var tx0 = lay.byRow ? xEdge - 9 : cx - 30 + (top ? 0 : 14), zb = top ? 60 : 10;
+        add(F[3], Pj(tx0, yEdge, zf)[2] + 0.1, function () { poly([Pj(tx0, yEdge - 3, zf), Pj(tx0 + 6, yEdge - 3, zf), Pj(tx0 + 6, bY0, zb), Pj(tx0, bY0, zb)], FLEX, 0.9, INK2); });
+      }
+    });
+    // protection board on the side face
+    var boardFn = function () {
+      var q = [Pj(x0 + 6, bY0, 4), Pj(x1 - 6, bY0, 4), Pj(x1 - 6, bY0, 66), Pj(x0 + 6, bY0, 66)], q2 = [Pj(x0 + 6, bY1, 4), Pj(x1 - 6, bY1, 4), Pj(x1 - 6, bY1, 66), Pj(x0 + 6, bY1, 66)];
+      poly(cyw > 0 ? q : q2, "#2f8f4e", 1, INK); poly(cyw > 0 ? q2 : q, "#2f8f4e", 1, INK);
+      var c = Pj(cx, cyw > 0 ? bY1 : bY0, 35); ctx.fillStyle = "#fff"; ctx.font = "600 12px Segoe UI, Arial"; ctx.textAlign = "center"; ctx.fillText("Protection board", c[0], c[1] + 4);
+    };
+    add(cyw > 0 ? 20 : -1, 0, boardFn);
+    // power leads: terminal plates to board, then out
+    add(21, 0, function () {
+      function wire(pts, col) { ctx.beginPath(); pts.forEach(function (q, k) { if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.strokeStyle = col; ctx.lineWidth = 3.2; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(); }
+      var plus = term["+"], minus = term["\u2212"];
+      if (plus) wire([Pj(plus[0], plus[1], plus[2]), Pj(plus[0], bY1 + 2, plus[2]), Pj(plus[0], bY1 + 2, 50)], "#d0342c");
+      if (minus) wire([Pj(minus[0], minus[1], minus[2]), Pj(minus[0], bY1 + 2, minus[2]), Pj(minus[0], bY1 + 2, 20)], INK);
+      var ex = x1 + 40; wire([Pj(x1 - 6, bY1 + 2, 42), Pj(ex, bY1 + 2, 42)], "#d0342c"); wire([Pj(x1 - 6, bY1 + 2, 28), Pj(ex, bY1 + 2, 28)], INK);
+      var t = Pj(ex, bY1 + 2, 35); ctx.fillStyle = INK; ctx.font = "12px Segoe UI, Arial"; ctx.textAlign = sy * 0 + (t[0] > ox ? "left" : "right"); ctx.fillText("to load and charger", t[0] + (t[0] > ox ? 6 : -6), t[1] + 4);
+    });
+    items.sort(function (a, c) { return a.l - c.l || a.d - c.d; }).forEach(function (it) { it.f(); });
+    // layer names down the left side when the layers are apart
+    if (e > 0.35) {
+      var names = [[10, 74, "Top end plate"], [9, 72, "Thermal pad, which is also the insulation"], [8, 71, "Balance strip, one tab per plate"], [7, 70, "Top collector plates"], [6, 66, "Top cell holder"], [5, 35, b.n + " cells and " + lay.rods.length + " tie rods"], [4, 4, "Bottom cell holder"], [3, 0, "Bottom collector plates"], [2, -1, "Balance strip"], [1, -2, "Thermal pad, which is also the insulation"], [0, -4, "Bottom end plate"]];
+      ctx.font = "12px Segoe UI, Arial"; ctx.textAlign = "left";
+      names.forEach(function (nm) { var q = Pj(cx, cy, nm[1] + zo(nm[0])); ctx.fillStyle = INK2; ctx.fillText(nm[2], 8, q[1] + 4); ctx.globalAlpha = 0.35; ctx.strokeStyle = INK2; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(8 + ctx.measureText(nm[2]).width + 6, q[1]); ctx.lineTo(q[0] - sc * R * 0.95, q[1]); ctx.stroke(); ctx.globalAlpha = 1; });
+    }
+    $("leg3").innerHTML = '<span><i style="background:#7fb0e6"></i><i style="background:#8fc79c"></i>Cells; blue groups have the positive end up, green groups the negative end up</span><span><i style="background:' + metal + ';border-radius:2px"></i>Collector plates</span><span><i style="background:#9fd0a6;border-radius:2px"></i>Terminal plates (+ and \u2212)</span><span><i style="background:' + FLEX + ';border-radius:2px"></i>Balance strip to the board</span><span><i style="background:' + OK + ';border-radius:2px"></i>Balance tab welded to each plate</span><span><i style="background:#e6cf7a;border-radius:2px"></i>Thermal pad (also the insulation)</span><span><i style="background:#d0342c;border-radius:2px"></i>Positive lead</span>';
+  }
+  (function () {
+    var cv = $("c3"), drag = null;
+    if (!cv.addEventListener) return;
+    cv.addEventListener("pointerdown", function (ev) { drag = [ev.clientX, ev.clientY]; cv.style.cursor = "grabbing"; if (cv.setPointerCapture) cv.setPointerCapture(ev.pointerId); });
+    cv.addEventListener("pointermove", function (ev) { if (!drag) return; yaw += (ev.clientX - drag[0]) * 0.008; tilt = Math.max(0.12, Math.min(1.5, tilt + (ev.clientY - drag[1]) * 0.006)); drag = [ev.clientX, ev.clientY]; draw3d(current); });
+    ["pointerup", "pointercancel"].forEach(function (t) { cv.addEventListener(t, function () { drag = null; cv.style.cursor = "grab"; }); });
+    $("ex").addEventListener("input", function () { draw3d(current); });
+    $("v3top").addEventListener("click", function () { yaw = 0; tilt = 1.5; draw3d(current); });
+    $("v3iso").addEventListener("click", function () { yaw = -0.55; tilt = 0.62; draw3d(current); });
+    $("v3side").addEventListener("click", function () { yaw = 0; tilt = 0.14; draw3d(current); });
+    if (window.addEventListener) window.addEventListener("resize", function () { draw3d(current); });
+  })();
+
+  // ---------------------------------------------------------------- balance cable: tap positions, then nest strips on wider cable
+  var CABLE_N = [6, 8, 10, 12, 14, 16, 20, 24, 26, 30, 34, 40], cab = null;
+  function nest(strips, N) {
+    var shelves = [], used = 0, total = 0;
+    strips.slice().sort(function (a, c) { return c.len - a.len || c.w - a.w; }).forEach(function (st) {
+      var sh = null; shelves.forEach(function (x) { if (!sh && N - x.used >= st.w) sh = x; });
+      if (!sh) { sh = { len: st.len, used: 0, items: [] }; shelves.push(sh); }
+      sh.items.push({ st: st, lane: sh.used }); sh.used += st.w; used += st.w * st.len;
+    });
+    shelves.forEach(function (x) { total += N * x.len; });
+    return { N: N, shelves: shelves, waste: 1 - used / total, metres: shelves.reduce(function (a, x) { return a + x.len; }, 0) / 1000 };
+  }
+  function cablePlan(b, q) {
+    var lay = b.lay, P = b.P, ax = lay.byRow ? 1 : 0;
+    if (!lay.clean) return null;
+    var lo = 1e9; lay.pos.slice(0, b.n).forEach(function (u) { lo = Math.min(lo, u[ax]); });
+    var faces = [true, false].map(function (top) {
+      var taps = platesFor(b.S, top).map(function (pl) {
+        var v = lay.pos.slice(pl[0] * P, (pl[1] + 1) * P).map(function (u) { return u[ax]; });
+        return { name: pl[2] ? "terminal " + pl[2] : "groups " + (pl[0] + 1) + "\u2013" + (pl[1] + 1), at: (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2 - lo + 10 + 40 };
+      }).sort(function (a, c) { return a.at - c.at; });
+      return { top: top, w: taps.length, len: Math.ceil(taps[taps.length - 1].at + 10), taps: taps };
+    });
+    var strips = [], i; for (i = 0; i < q; i++) faces.forEach(function (f) { strips.push({ f: f, pack: i + 1, w: f.w, len: f.len }); });
+    var wMax = Math.max(faces[0].w, faces[1].w), best = null;
+    CABLE_N.forEach(function (N) { if (N < wMax) return; var r = nest(strips, N); if (!best || r.waste < best.waste - 1e-9) best = r; });
+    if (!best) return null;
+    // for comparison: every strip cut alone from the narrowest stocked cable that fits it
+    var u2 = 0, t2 = 0; strips.forEach(function (st) { var N = CABLE_N.filter(function (x) { return x >= st.w; })[0]; u2 += st.w * st.len; t2 += N * st.len; });
+    best.faces = faces; best.naive = 1 - u2 / t2; best.q = q;
+    return best;
+  }
+  function drawCable(b) {
+    var q = Math.max(1, Math.min(500, Math.round(+$("batch").value || 1))), svg = $("cabS");
+    cab = b ? cablePlan(b, q) : null; svg.innerHTML = "";
+    if (!cab) { $("cabWhy").innerHTML = b ? "This shape has irregular plates, so the tap positions do not fall on a straight line and a flat cable is not planned for it." : ""; $("cabT").innerHTML = ""; $("cabL").innerHTML = ""; svg.removeAttribute("viewBox"); return; }
+    $("cabWhy").innerHTML = "<b>Cut the " + (2 * q) + " strips for " + q + " pack" + (q > 1 ? "s" : "") + " from " + cab.N + "-conductor cable: " + cab.metres.toFixed(2) + " m, with " + (cab.waste * 100).toFixed(0) + "% of the conductor length wasted.</b> Cutting each strip separately from the narrowest stocked cable that fits it would waste " + (cab.naive * 100).toFixed(0) + "%. " +
+      "Each pack needs " + (b.S + 1) + " balance lines, " + cab.faces[0].w + " on the top face and " + cab.faces[1].w + " on the bottom. Strips are laid side by side across the cable width and slit apart; each conductor is stripped at its own plate and cut just past it, so no live end runs on.";
+    $("cabT").innerHTML = "<tr><th>Strip</th><th class='n'>Conductors</th><th class='n'>Length</th><th>Conductor: where the stripped window goes, measured from the board end</th></tr>" + cab.faces.map(function (f) {
+      return "<tr><td>" + (f.top ? "Top face" : "Bottom face") + "</td><td class='n'>" + f.w + "</td><td class='n'>" + f.len + " mm</td><td>" + f.taps.map(function (t, k) { return (k + 1) + ": " + Math.round(t.at) + " mm (" + t.name + ")"; }).join("; ") + "</td></tr>"; }).join("");
+    // picture: the first lengths of cable, lanes across the width
+    var show = cab.shelves.slice(0, 3), maxLen = show[0].len, lane = 7, sx = 900 / maxLen, y = 4;
+    show.forEach(function (sh, k) {
+      el(svg, "text", { x: 0, y: y + cab.N * lane / 2 + 4, style: "font-size:11px;fill:var(--ink2)" }, "Length " + (k + 1));
+      el(svg, "rect", { x: 70, y: y, width: sh.len * sx, height: cab.N * lane, fill: "var(--line)" });
+      sh.items.forEach(function (it) {
+        var f = it.st.f, col = f.top ? "var(--accent)" : "#c8641b", g = el(svg, "g", {});
+        el(g, "title", {}, "Pack " + it.st.pack + ", " + (f.top ? "top" : "bottom") + " strip: " + f.w + " conductors, " + f.len + " mm");
+        el(g, "rect", { x: 70, y: y + it.lane * lane + 0.5, width: f.len * sx, height: f.w * lane - 1, fill: col, opacity: 0.35 });
+        f.taps.forEach(function (t, j) {
+          var yy = y + (it.lane + j) * lane + lane / 2;
+          el(g, "line", { x1: 70, y1: yy, x2: 70 + (t.at + 3) * sx, y2: yy, stroke: col, "stroke-width": 2 });
+          el(g, "rect", { x: 70 + (t.at - 2) * sx, y: yy - 2.5, width: Math.max(3, 4 * sx), height: 5, fill: "var(--ink)" });
+        });
+      });
+      y += cab.N * lane + 12;
+    });
+    if (cab.shelves.length > 3) el(svg, "text", { x: 70, y: y + 8, style: "font-size:11px;fill:var(--ink2)" }, "and " + (cab.shelves.length - 3) + " more lengths cut the same way");
+    svg.setAttribute("viewBox", "0 0 980 " + (y + 14));
+    $("cabL").innerHTML = '<span><i style="background:var(--accent);opacity:.5;border:0;border-radius:2px"></i>Top-face strip</span><span><i style="background:#c8641b;opacity:.5;border:0;border-radius:2px"></i>Bottom-face strip</span><span><i style="background:var(--ink);border:0;border-radius:0;height:6px"></i>Stripped window at a plate; the conductor is cut just past it</span><span><i style="background:var(--line);border:0;border-radius:2px"></i>Unused cable</span><span>The board end is on the left</span>';
+  }
+  $("batch").addEventListener("input", function () { drawCable(current); });
+  $("dlCab").addEventListener("click", function () {
+    if (!cab) return;
+    var rows = ["cable_conductors,length_number,length_mm,pack,face,first_lane,conductor,lane,strip_window_at_mm,cut_at_mm,connects_to"];
+    cab.shelves.forEach(function (sh, k) { sh.items.forEach(function (it) { it.st.f.taps.forEach(function (t, j) {
+      rows.push([cab.N, k + 1, sh.len, it.st.pack, it.st.f.top ? "top" : "bottom", it.lane + 1, j + 1, it.lane + j + 1, t.at.toFixed(1), (t.at + 5).toFixed(1), t.name.replace("\u2013", "-").replace("\u2212", "-")].join(","));
+    }); }); });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })); a.download = current.c.key + "-" + current.S + "S" + current.P + "P_cable_program_" + cab.q + "_packs.csv"; a.click();
+  });
+
+  function render() {
+    $("pkAL").hidden = $("pkSL").hidden = !$("pkOn").checked; $("rowsL").hidden = $("shape").value !== "custom"; $("outL").hidden = $("shape").value !== "outline";
+    var inp = read(), res = plan(inp), b = res.best, v = $("verdict");
+    if (!b) {
+      // largest continuous current that does hold, to tell the user what to change
+      var hint = "", f, r2;
+      for (f = 0.95; f > 0.2 && !hint; f -= 0.05) { r2 = plan(Object.assign({}, inp, { I: inp.I * f, pk: Math.min(inp.pk, Math.max(inp.I * f, inp.pk)) })); if (r2.best) hint = " The same voltage and capacity does hold at about " + Math.floor(inp.I * f) + " A continuous (" + r2.best.c.key + ", " + r2.best.S + "S" + r2.best.P + "P, " + r2.best.cool.n.toLowerCase() + ")."; }
+      var near = res.all[0];
+      v.className = "card verdict bad";
+      v.innerHTML = "<b>Nothing in the catalogue meets this request.</b> " + (near ? "The closest build (" + near.c.key + " " + near.S + "S" + near.P + "P, " + near.cool.n.toLowerCase() + ") fails: " + near.why.join("; ") + "." : res.limits.join("; ") + ".") + hint +
+        '<p class="small">Limits of the catalogue: up to 16 groups in series, 12 cells in parallel and 120 A continuous.</p>';
+      current = null; draw3d(null); drawCable(null); ["tiles", "why", "weld", "join", "mach", "bom", "seq", "legend"].forEach(function (id) { $(id).innerHTML = ""; }); $("draw").innerHTML = "";
+      paintGoal(); alts(res, null); return;
+    }
+    var code = b.c.key + "-" + b.S + "S" + b.P + "P-" + b.tier + "A", gname = goal === "eff" ? "Efficient" : "Economy";
+    v.className = "card verdict";
+    v.innerHTML = "<b>Build " + b.S + "S" + b.P + "P from " + b.n + " " + b.c.name + " cells with " + b.cool.n.toLowerCase() + ".</b> " +
+      (goal === "eff" ? "It wastes the least power of every build that holds: " + b.loss.toFixed(0) + " W at " + inp.I + " A." : "It is the lowest-cost build that holds: about " + usd(b.cost) + " in parts.") +
+      " The hottest cell settles at " + b.hot.toFixed(0) + " °C under non-stop cycling" + (b.pulse > 0.5 ? ", including the " + inp.pk + " A peak" : "") + "; its limit is " + b.c.otd + " °C.";
+    var T = [
+      [code, "Order code, " + gname.toLowerCase() + " parts"],
+      [(b.S * 2.5).toFixed(1) + " to " + (b.S * 4.2).toFixed(1) + " V", "Voltage, empty to full (" + b.vnom.toFixed(1) + " V typical)"],
+      [b.ah.toFixed(1) + " Ah", Math.round(b.ah * b.vnom) + " Wh; " + b.th.disMin.toFixed(0) + " min at " + inp.I + " A"],
+      [(b.eff * 100).toFixed(1) + "%", "Pack efficiency: share of energy reaching the load; " + b.loss.toFixed(0) + " W lost"],
+      ["about " + usd(b.cost), "Parts cost"],
+      ["about " + Math.round(b.mins) + " min", "Build time"],
+      [b.hot.toFixed(0) + " °C", "Hottest cell, limit " + b.c.otd + " °C"],
+      ["about " + b.mass.toFixed(1) + " kg", Math.round(b.lay.L) + " × " + Math.round(b.lay.W) + " × " + b.lay.H + " mm"]
+    ];
+    $("tiles").innerHTML = T.map(function (t) { return '<div class="tile"><b>' + t[0] + "</b><span>" + t[1] + "</span></div>"; }).join("");
+    draw(b);
+    // explanation
+    var pA = Math.ceil(inp.Ah / b.c.ah - 1e-9), pI = Math.ceil(inp.I / b.c.cont - 1e-9), pK = Math.ceil(inp.pk / b.c.cont - 1e-9), pMin = Math.max(pA, pI, pK);
+    var lower = res.all.filter(function (a) { return a.c === b.c && a.P === b.P && a.k < b.k && !a.ok; })[0];
+    var W = [
+      "<b>" + b.S + " groups in series.</b> One group is about " + b.c.vnom + " V, and " + inp.V + " V ÷ " + b.c.vnom + " V rounds to " + b.S + ". The pack swings from " + (b.S * 4.2).toFixed(1) + " V full to " + (b.S * 2.5).toFixed(1) + " V empty.",
+      "<b>" + b.P + " cells in each group.</b> Capacity needs " + pA + " (" + inp.Ah + " Ah ÷ " + b.c.ah + " Ah), the continuous current needs " + pI + " (" + inp.I + " A ÷ " + b.c.cont + " A per cell)" + (inp.pk > inp.I ? ", and the peak needs " + pK : "") + ". The largest is " + pMin + "." +
+        (b.P > pMin ? " The planner added " + (b.P - pMin) + " more because " + (goal === "eff" ? "sharing the current across more cells wastes less power." : "the extra cells cost less than the heavier cooling the smaller pack would need.") : ""),
+      "<b>Heat: " + b.wCells.toFixed(0) + " W from the cells.</b> Each cell carries " + b.iCell.toFixed(1) + " A and turns " + (b.iCell * b.iCell * b.c.rh).toFixed(2) + " W into heat. Running empty takes " + b.th.disMin.toFixed(0) + " min, and one full cycle with recharge takes " + (b.th.cycleMin / 60).toFixed(1) + " h.",
+      "<b>Cooling: " + b.cool.n.toLowerCase() + ".</b> " + (lower ? "The lighter option, " + lower.cool.n.toLowerCase() + ", fails: " + lower.why[0] + ". " : "This is the lightest heat path any pack ships with. ") + "With this one the cells settle at " + b.th.peak.toFixed(0) + " °C and are at " + b.th.chgPeak.toFixed(0) + " °C when charging starts (charge limit " + b.c.otc + " °C), with at least " + b.margin + " °C to spare.",
+      inp.pk > inp.I ? "<b>Peak of " + inp.pk + " A for " + inp.pkS + " s.</b> Each cell sees " + (inp.pk / b.P).toFixed(1) + " A, within its " + b.c.cont + " A rating. The burst adds " + b.pulse.toFixed(1) + " °C on top of the hottest moment, and the pack voltage dips to about " + b.sag.toFixed(1) + " V at mid charge. The " + b.tier + " A board lets it through: it trips at " + (1.25 * b.tier) + " A after 5 s and at " + (2 * b.tier) + " A at once." : null,
+      "<b>Protection board: " + b.tier + " A, " + b.fam.fetv + " V parts.</b> " + b.fets + " switches keep each one under 1 W. A dead short could reach about " + Math.round(b.fault / 10) * 10 + " A" + (b.fault > 1500 ? ", above the 1,500 A the board fuse can break, so a higher-rated fuse has to be confirmed." : ", which the board fuse can break.") + " The board wastes " + b.boardW.toFixed(1) + " W at " + inp.I + " A.",
+      "<b>Shape: " + (b.lay.outline ? "custom outline, rows of " + b.lay.counts.join(", ") : b.lay.R + " rows of " + b.lay.C) + (b.lay.nMod > 1 ? ", split into " + b.lay.nMod + " blocks." : ".") + "</b> " + "Cells are packed closely along each row. Gaps and channels run in one direction only, along the rows" + (b.lay.pitch > b.lay.pitchX ? ": rows sit " + b.lay.pitch + " mm apart" : "") + (b.lay.nMod > 1 ? ", and no block is deeper than 4 rows, with a 10 mm channel between blocks. " : ". ") + (b.lay.outline ? "The drawing shows the box the outline fits in; the case would follow the cells. The heat figures assume a regular block and have not been checked for this shape. " : "") + (b.lay.blanks ? b.lay.blanks + " empty position" + (b.lay.blanks > 1 ? "s are" : " is") + " filled with blank spacers. " : "") + b.lay.rods.length + " tie rods clamp the end plates. " + (b.lay.outline ? "" : b.lay.clean ? "Each group fills whole " + (b.lay.byRow ? "rows" : "columns") + ", so every plate is a plain rectangle and current crosses straight to the next group." : "<span class='no'>With this row count the groups do not fill whole rows or columns, so plates are irregular and current may share unevenly.</span> A row count that divides " + b.P + ", or gives " + b.P + " columns, avoids this.")
+    ].filter(Boolean);
+    $("why").innerHTML = W.map(function (w) { return "<li>" + w + "</li>"; }).join("");
+    var nTop = 1 + Math.floor(b.S / 2), nBot = Math.ceil(b.S / 2) + (b.S === 1 ? 0 : 0);
+    $("weld").innerHTML = [
+      "<b>" + b.S + " groups of " + b.P + " cells.</b> Each group is loaded the opposite way up to the one before it. A single plate then joins all the cells of two neighbouring groups: that one plate makes the parallel connection inside each group and the series connection between them. The Parallel connections and Series connections views above show the two jobs separately; Top plates and Bottom plates show the actual sheets that do both.",
+      "<b>" + nTop + " plate" + (nTop > 1 ? "s" : "") + " on the top face, " + nBot + " on the bottom.</b> The bottom plates join groups 1 and 2, 3 and 4 and so on; the top plates join 2 and 3, 4 and 5 and so on. The two terminal plates go to the protection board.",
+      "<b>" + (4 * b.n) + " weld pulses.</b> Each cell end gets two pulses, on " + (2 * b.n) + " cell ends. The machine welds one face, the block is turned over, and it welds the other. Every weld is then checked by camera and by resistance.",
+      "<b>Strip: " + b.strip[0].toLowerCase() + ".</b> Each cell carries " + b.iCell.toFixed(1) + " A. " + b.strip[3] + " The planner uses nickel up to 10 A per cell, nickel-copper up to 20 A, and copper above that.",
+      "<b>How it is welded.</b> " + b.strip[4],
+      b.links ? "<b>Fuse neck on every cell: fitted.</b> If one cell shorts inside, the other " + (b.P - 1) + " in its group can push about " + Math.round(b.cellFault / 10) * 10 + " A into it. Each cell joins the plate through a narrow neck sized to carry " + b.linkA.toFixed(0) + " A all day and melt well below that fault current, which cuts the bad cell off."
+        : b.P < 3 ? "<b>Fuse neck on every cell: not fitted.</b> With only " + b.P + " cell" + (b.P > 1 ? "s" : "") + " in a group there " + (b.P > 1 ? "is one neighbour" : "are no neighbours") + " to feed a shorted cell, so a cell fuse adds resistance without protecting much. The board fuse covers the pack."
+        : "<b>Fuse neck on every cell: not fitted, and that is a limit of this build.</b> A neck that carries the " + b.linkA.toFixed(0) + " A each cell needs would not melt reliably on the roughly " + Math.round(b.cellFault / 10) * 10 + " A the neighbours can supply. The pack relies on cell spacing and the board fuse instead; more cells in parallel would lower the current per cell and make cell fuses workable."
+    ].map(function (w) { return "<li>" + w + "</li>"; }).join("");
+    current = b; draw3d(b); drawCable(b);
+    var jc = b.J[b.jk], other = b.J[b.jk === 1 ? 0 : 1];
+    $("joinWhy").innerHTML = "<b>At " + inp.vol.toLocaleString() + " packs a year, use " + jc.n.toLowerCase() + ": about " + usd(jc.f.total) + " of welding cost per pack</b>, against " + usd(other.f.total) + " for " + other.n.toLowerCase() + ". " +
+      (b.cross ? "For this pack the laser becomes the better choice from about " + (Math.round(b.cross / 100) * 100).toLocaleString() + " packs a year. Below that its equipment cost is spread over too few packs." : "For this pack the laser does not catch up at any volume up to 500,000 a year.") +
+      " Where two methods are within 10% on cost, the one with fewer moving axes is chosen.";
+    $("join").innerHTML = "<tr><th>Method</th><th class='n'>Weld time</th><th class='n'>Stations</th><th class='n'>Equipment</th><th class='n'>Cost per pack</th><th class='n'>Of which equipment / labour / power / wear</th><th class='n'>Power per pack</th><th class='n'>Moving axes</th><th>Result</th></tr>" + b.J.map(function (j, k) {
+      var f = j.f;
+      return "<tr" + (k === b.jk ? " class='pick'" : "") + "><td>" + j.n + "<div class='small' style='font-weight:400'>For: " + j.good + ".<br>Against: " + j.bad + ".</div></td><td class='n'>" + j.min.toFixed(1) + " min</td><td class='n'>" + f.st + "</td><td class='n'>$" + Math.round(f.st * j.cap / 1000) + "k</td><td class='n'>" + usd(f.total) + "</td><td class='n'>" + [f.equip, f.labour, f.energy, f.wear].map(usd).join(" / ") + "</td><td class='n'>" + f.kwh.toFixed(2) + " kWh</td><td class='n'>" + j.axes + "</td><td>" + (k === b.jk ? "<span class='ok'>Chosen</span>" : j.fit ? "Works" : "<span class='no'>Does not fit</span>") + "</td></tr>"; }).join("");
+    $("mach").innerHTML = [
+      "<b>Reach:</b> " + Math.round(b.lay.L) + " \u00d7 " + Math.round(b.lay.W) + " mm for this pack; the largest pack in the catalogue (16S12P) needs about 370 \u00d7 330 mm.",
+      "<b>Positioning:</b> a camera finds the centre of every cell before welding and corrects the program, because holders and cells vary by a few tenths of a millimetre. Target is within 0.2 mm of the cell centre.",
+      b.jk === 1 ? "<b>Clamping:</b> a plate with one opening per cell presses the strip flat onto all " + b.n + " cells at once. This plate is the only part that depends on the grid; it is cut from the same position file." : "<b>Weld head:</b> two electrodes with controlled force and a current-controlled supply; electrodes are dressed or changed on a weld count. A second head halves the time.",
+      "<b>Turn-over:</b> a fixture holds the block by its holders and flips it, so both faces are welded in one loading.",
+      "<b>Checking every weld:</b> the supply records each weld's current and voltage, a camera checks position and spatter, and the group resistance is measured afterwards. A pull test is done on sample strips at the start of each shift.",
+      "<b>One file drives it all.</b> The cell positions, group numbers and plate outlines on this page are the same data that would drive the cell loader, the strip cutter, the welder and the tester, so a new pack shape needs no new programming, only a new clamp plate if laser welding is used."
+    ].map(function (w) { return "<li>" + w + "</li>"; }).join("");
+    // bill of materials
+    var h = "<tr><th>Item</th><th class='n'>Quantity</th><th class='n'>Cost</th><th>Why it is there</th></tr>", g = "";
+    b.B.forEach(function (x) { if (x[0] !== g) { g = x[0]; var sub = b.B.filter(function (y) { return y[0] === g; }).reduce(function (s, y) { return s + y[3]; }, 0); h += "<tr class='grp'><td colspan='2'>" + g + "</td><td class='n'>" + usd(sub) + "</td><td></td></tr>"; }
+      h += "<tr><td>" + x[1] + "</td><td class='n'>" + x[2] + "</td><td class='n'>" + usd(x[3]) + "</td><td>" + x[4] + "</td></tr>"; });
+    $("bom").innerHTML = h + "<tr class='tot'><td colspan='2'>Total parts</td><td class='n'>" + usd(b.cost) + "</td><td></td></tr>";
+    $("seq").innerHTML = "<tr><th></th><th>Station</th><th>What happens</th><th class='n'>Time</th></tr>" + b.Q.map(function (q, k) { return "<tr><td>" + (k + 1) + "</td><td>" + q[0] + "</td><td>" + q[1] + "</td><td class='n'>" + q[2].toFixed(1) + " min</td></tr>"; }).join("") +
+      "<tr class='tot'><td></td><td colspan='2'>Total</td><td class='n'>" + Math.round(b.mins) + " min</td></tr>";
+    paintGoal(); alts(res, b);
+  }
+
+  function alts(res, b) {
+    // best cooling per (cell, parallel count): first passing in goal order, else the strongest cooling
+    var seen = {}, rows = [];
+    res.all.forEach(function (a) { var id = a.c.key + a.P; if (!seen[id]) { seen[id] = 1; rows.push(a); } });
+    $("alts").innerHTML = "<tr><th>Cell</th><th>Pack</th><th>Cooling</th><th class='n'>Parts</th><th class='n'>Build</th><th class='n'>Lost</th><th class='n'>Hottest</th><th>Result</th></tr>" +
+      rows.slice(0, 14).map(function (a) {
+        return "<tr" + (a === b ? " class='pick'" : "") + "><td>" + a.c.key + "</td><td>" + a.S + "S" + a.P + "P, " + a.ah.toFixed(0) + " Ah</td><td>" + a.cool.n + "</td><td class='n'>" + usd(a.cost) + "</td><td class='n'>" + Math.round(a.mins) + " min</td><td class='n'>" + a.loss.toFixed(0) + " W</td><td class='n'>" + a.hot.toFixed(0) + " °C</td><td>" +
+          (a === b ? "<span class='ok'>Chosen</span>" : a.ok ? "<span class='ok'>Holds</span>" : "<span class='no'>Fails</span>: " + a.why[0]) + "</td></tr>";
+      }).join("") + (res.limits.length ? "<tr><td colspan='8' class='small'>Left out: " + res.limits.join("; ") + ".</td></tr>" : "");
+  }
+
+  // ---------------------------------------------------------------- wiring up
+  var COMMON = { 3: "12 V systems", 4: "12 V systems", 7: "24 V systems", 10: "36 V systems", 13: "48 V systems", 14: "52 V systems" };
+  for (var sN = 1; sN <= 16; sN++) { var vo = document.createElement("option"); vo.value = (sN * 3.6).toFixed(1); vo.textContent = (sN * 3.6).toFixed(1) + " V (" + sN + " in series, " + (sN * 2.5).toFixed(1) + " to " + (sN * 4.2).toFixed(1) + " V)" + (COMMON[sN] ? ", " + COMMON[sN] : ""); $("v").appendChild(vo); }
+  $("v").value = "28.8";
+  CELLS.forEach(function (c) { var o = document.createElement("option"); o.value = c.key; o.textContent = c.name; $("cell").appendChild(o); });
+  [["Economy", "eco"], ["Efficient", "eff"]].forEach(function (g) {
+    var bt = document.createElement("button"); bt.type = "button"; bt.textContent = g[0]; bt.setAttribute("data-g", g[1]); $("goalSeg").appendChild(bt);
+    bt.addEventListener("click", function () { goal = g[1]; paintGoal(); render(); });
+  });
+  [["Cells and groups", 0], ["Parallel connections", 3], ["Series connections", 4], ["Top plates", 1], ["Bottom plates", 2], ["Plate cut pattern, top", 5], ["Plate cut pattern, bottom", 6]].forEach(function (g) {
+    var bt = document.createElement("button"); bt.type = "button"; bt.textContent = g[0]; bt.setAttribute("data-v", g[1]); $("viewSeg").appendChild(bt);
+    bt.addEventListener("click", function () { view = g[1]; render(); });
+  });
+  $("dl").addEventListener("click", function () {
+    var b = current; if (!b) return;
+    var rows = ["face,plate,plate_type,group,cell_in_group,x_mm,y_mm,end_facing_up"];
+    [true, false].forEach(function (top) {
+      platesFor(b.S, top).forEach(function (pl, k) {
+        for (var i = pl[0] * b.P; i < (pl[1] + 1) * b.P; i++) {
+          var g = Math.floor(i / b.P), up = (g % 2 === 0) === top;
+          rows.push([top ? "top" : "bottom", k + 1, pl[2] ? "terminal" : "series", g + 1, i % b.P + 1, b.lay.pos[i][0].toFixed(2), b.lay.pos[i][1].toFixed(2), up ? "positive" : "negative"].join(","));
+        }
+      });
+    });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
+    a.download = b.c.key + "-" + b.S + "S" + b.P + "P_weld_program.csv"; a.click();
+  });
+  function paintGoal() { Array.prototype.forEach.call($("viewSeg").children, function (x) { x.className = +x.getAttribute("data-v") === view ? "on" : ""; }); Array.prototype.forEach.call($("goalSeg").children, function (x) { x.className = x.getAttribute("data-g") === goal ? "on" : ""; }); }
+  var qs = new URLSearchParams(location.search);
+  [["i", "i"], ["c", "c"], ["peak", "pkA"], ["sec", "pkS"], ["rows", "rows"], ["amb", "amb"], ["vol", "vol"]].forEach(function (m) { if (qs.get(m[0])) $(m[1]).value = qs.get(m[0]); });
+  if (qs.get("v")) $("v").value = (Math.max(1, Math.min(16, Math.round(+qs.get("v") / 3.6))) * 3.6).toFixed(1);
+  if (qs.get("peak")) $("pkOn").checked = true;
+  if (qs.get("rows")) $("shape").value = "custom";
+  if (qs.get("outline")) { $("outline").value = qs.get("outline"); $("shape").value = "outline"; }
+  if (qs.get("goal") === "eff") goal = "eff";
+  if (qs.get("cell")) $("cell").value = qs.get("cell");
+  ["v", "i", "c", "pkOn", "pkA", "pkS", "shape", "rows", "outline", "cell", "amb", "vol"].forEach(function (id) { $(id).addEventListener("input", render); });
+  $("assume").innerHTML = [
+    ["Cell prices", CELLS.map(function (c) { return c.key + " $" + c.price.toFixed(2); }).join(", ") + " (placeholders)"],
+    ["Heat removed per cell, W per °C", COOL.map(function (c) { return c.n + " " + c.g; }).join("; ") + ". Set to match the hottest cell in the detailed 8S8P simulation; the finned and potted value was not simulated. Small packs cool better than this, so they are planned on the safe side."],
+    ["Charging", "Starts the moment discharge ends, at the cell's highest rated charge current, constant to 80% then tapering"],
+    ["Peak current", "No pulse ratings are on file, so each cell's peak is held to its continuous rating. The fuse's time-current curve is not checked."],
+    ["Heat resistance of the cells", "58E 22.5 mΩ and 40T 18 mΩ (1.5 times the AC figure); P50B 12.8 mΩ from its datasheet"],
+    ["Charge temperature limit", "58E and 40T 45 °C, P50B 60 °C"],
+    ["Board catalogue", "10, 20, 30, 60 and 120 A; 1 to 16 groups in series; 1 to 12 cells in parallel"]
+  ].map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td></tr>"; }).join("");
+  paintGoal(); render();
+  window.PLAN = { plan: plan, read: read };
+})();
+</script>
+</body>
+</html>
